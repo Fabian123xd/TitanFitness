@@ -30,9 +30,17 @@ public class AuthController {
 
     @GetMapping("/me")
     public Map<String, Object> me(Authentication authentication) {
+        var roles = authentication.getAuthorities().stream()
+                .map(a -> a.getAuthority())
+                .toList();
+        String rolPrincipal = roles.stream()
+                .findFirst()
+                .map(r -> r.startsWith("ROLE_") ? r.substring(5) : r)
+                .orElse("");
         return Map.of(
                 "username", authentication.getName(),
-                "roles", authentication.getAuthorities().stream().map(a -> a.getAuthority()).toList());
+                "rol", rolPrincipal,
+                "roles", roles);
     }
 
     /**

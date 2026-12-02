@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * API REST de rutinas de entrenamiento y seguimiento del progreso de ejercicios.
@@ -49,6 +50,12 @@ public class RutinaController {
     @GetMapping("/entrenador/{entrenadorId}")
     public List<RutinaResponseDTO> listarPorEntrenador(@PathVariable Long entrenadorId) {
         return rutinaService.listarPorEntrenador(entrenadorId);
+    }
+
+    /** Catálogo mínimo de clientes para asignar/filtrar rutinas desde el módulo de Rutinas. */
+    @GetMapping("/clientes-disponibles")
+    public List<Map<String, Object>> listarClientesDisponibles() {
+        return rutinaService.listarClientesDisponibles();
     }
 
     @PostMapping

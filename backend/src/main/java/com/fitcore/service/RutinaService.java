@@ -92,6 +92,19 @@ public class RutinaService {
         return rutinaRepository.findByEntrenadorId(entrenadorId).stream().map(r -> toDTO(r, false)).toList();
     }
 
+    /**
+     * Lista mínima de clientes (id, nombres, apellidos) para el selector de rutinas,
+     * permitiendo a ENTRENADOR asignar rutinas sin exponer el módulo completo de /api/clientes.
+     */
+    public List<Map<String, Object>> listarClientesDisponibles() {
+        return clienteRepository.findAll().stream()
+                .map(c -> Map.<String, Object>of(
+                        "id", c.getId(),
+                        "nombres", c.getNombres(),
+                        "apellidos", c.getApellidos()))
+                .toList();
+    }
+
     // ── Escritura ─────────────────────────────────────────────────────────────
 
     @Transactional
