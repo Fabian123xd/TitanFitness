@@ -1,12 +1,13 @@
 /**
- * Módulo centralizado de configuración API, autenticación, control de inactividad,
- * cambio seguro de contraseña y utilidades compartidas — Titan Cobalt Pro.
+ * Módulo centralizado de configuración API, autenticación, control de acceso por roles (RBAC),
+ * control de inactividad, cambio seguro de contraseña y utilidades compartidas — Titan Cobalt Pro.
  */
 const API_BASE = "http://localhost:8080/api";
 
 const ENDPOINTS = Object.freeze({
     AUTH_ME: `${API_BASE}/auth/me`,
     AUTH_PASSWORD: `${API_BASE}/auth/password`,
+    USUARIOS: `${API_BASE}/usuarios`,
     REPORTES_RESUMEN: `${API_BASE}/reportes/resumen`,
     CLIENTES: `${API_BASE}/clientes`,
     MEMBRESIAS: `${API_BASE}/membresias`,
@@ -15,12 +16,69 @@ const ENDPOINTS = Object.freeze({
     RUTINAS: `${API_BASE}/rutinas`
 });
 
+const PAGINAS_POR_ROL = Object.freeze({
+    ADMIN: [
+        "index.html",
+        "clientes.html",
+        "membresias.html",
+        "inscripciones.html",
+        "entrenadores.html",
+        "rutinas.html",
+        "usuarios.html"
+    ],
+    RECEPCION: ["clientes.html", "membresias.html", "inscripciones.html"],
+    ENTRENADOR: ["entrenadores.html", "rutinas.html"]
+});
+
+const PAGINA_INICIO_POR_ROL = Object.freeze({
+    ADMIN: "index.html",
+    RECEPCION: "clientes.html",
+    ENTRENADOR: "rutinas.html"
+});
+
+const CLASE_BADGE_ROL = Object.freeze({
+    ADMIN: "bg-primary",
+    RECEPCION: "bg-success",
+    ENTRENADOR: "bg-warning text-dark"
+});
+
 /** Tiempo máximo de inactividad (15 minutos) y aviso previo (1 minuto antes). */
 const INACTIVIDAD_LIMITE_MS = 15 * 60 * 1000;
 const INACTIVIDAD_AVISO_MS = 14 * 60 * 1000;
 
 let timerAvisoInactividad = null;
 let timerCierreInactividad = null;
+
+function extraerRolDesdeAuth(data) {
+    if (!data) return "";
+    if (data.rol) {
+        return String(data.rol).replace(/^ROLE_/i, "").toUpperCase();
+    }
+    if (Array.isArray(data.roles) && data.roles.length > 0) {
+        return String(data.roles[0]).replace(/^ROLE_/i, "").toUpperCase();
+    }
+    return "";
+}
+
+function obtenerRolActual() {
+    return (sessionStorage.getItem("rol") || "").toUpperCase();
+}
+
+function obtenerPaginaActual() {
+    const ruta = window.location.pathname || "";
+    const segmento = ruta.substring(ruta.lastIndexOf("/") + 1);
+    return segmento || "index.html";
+}
+
+function obtenerPaginaInicioPorRol(rol) {
+    return PAGINA_INICIO_POR_ROL[rol] || "login.html";
+}
+
+function paginaPermitidaParaRol(pagina, rol) {
+    const permitidas = PAGINAS_POR_ROL[rol];
+    if (!permitidas) return false;
+    return permitidas.includes(pagina);
+}
 
 (function interceptarFetch() {
     const originalFetch = window.fetch.bind(window);
@@ -111,8 +169,7 @@ function formatearFechaLocal(d = new Date()) {
 
 function formatearFechaHoraLegible(isoDateTime) {
     if (!isoDateTime) return null;
-    const limpio = String(isoDateTime).replace("T", " ").slice(0, 16);
-    return limpio;
+    return String(isoDateTime).replace("T", " ").slice(0, 16);
 }
 
 function asignarTexto(id, valor) {
@@ -187,29 +244,59 @@ async function abrirPromptCambioPassword() {
         }
         const usuario = sessionStorage.getItem("usuario") || "admin";
         sessionStorage.setItem("authToken", btoa(`${usuario}:${passwordNueva}`));
-        alert("Contraseña actualizada correctamente con hash BCrypt.");
+        alert("Contraseña actualizada correctamente.");
     } catch (error) {
         alert(error.message);
     }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-    const usuario = sessionStorage.getItem("usuario") || "admin";
-
+function actualizarUIUsuarioYRol(usuario, rol) {
     document.querySelectorAll("#nombreUsuarioTop, .nombre-usuario-activo").forEach(el => {
-        el.textContent = usuario;
+        el.textContent = usuario || "Usuario";
     });
 
     const sidebar = document.querySelector(".sidebar");
-    if (sidebar && !sidebar.querySelector(".btn-logout-sidebar")) {
-        const contenedor = document.createElement("div");
-        contenedor.className = "sidebar-user-box";
-        contenedor.innerHTML = `
+    if (!sidebar) return;
+
+    const nav = sidebar.querySelector("nav");
+    const paginaActual = obtenerPaginaActual();
+
+    if (nav && rol) {
+        // Inyectar acceso a gestión de usuarios exclusivamente para ADMIN
+        if (rol === "ADMIN" && !nav.querySelector('a[href="usuarios.html"]')) {
+            const linkUsuarios = document.createElement("a");
+            linkUsuarios.href = "usuarios.html";
+            linkUsuarios.title = "Usuarios y Roles";
+            if (paginaActual === "usuarios.html") {
+                linkUsuarios.classList.add("active");
+                linkUsuarios.setAttribute("aria-current", "page");
+            }
+            linkUsuarios.innerHTML = '<i class="fa-solid fa-users-gear"></i><span>Usuarios</span>';
+            nav.appendChild(linkUsuarios);
+        }
+
+        // Ocultar enlaces que no pertenecen al rol autenticado
+        nav.querySelectorAll("a[href]").forEach(link => {
+            const destino = link.getAttribute("href");
+            if (paginaPermitidaParaRol(destino, rol)) {
+                link.classList.remove("d-none");
+            } else {
+                link.classList.add("d-none");
+            }
+        });
+    }
+
+    const claseBadge = CLASE_BADGE_ROL[rol] || "bg-secondary";
+    let box = sidebar.querySelector(".sidebar-user-box");
+    if (!box) {
+        box = document.createElement("div");
+        box.className = "sidebar-user-box";
+        box.innerHTML = `
             <div class="d-flex align-items-center justify-content-between text-light small mb-2 px-1 user-meta">
                 <span class="fw-semibold text-white">
-                    <i class="fa-solid fa-user-shield me-2 text-info"></i>${usuario}
+                    <i class="fa-solid fa-user-shield me-2 text-info"></i><span id="sidebarUsuarioNombre"></span>
                 </span>
-                <span class="badge bg-primary">ADMIN</span>
+                <span id="sidebarRolBadge" class="badge"></span>
             </div>
             <div class="d-grid gap-1">
                 <button type="button" class="btn btn-outline-info btn-sm w-100" onclick="abrirPromptCambioPassword()" title="Cambiar contraseña">
@@ -220,8 +307,61 @@ document.addEventListener("DOMContentLoaded", () => {
                 </button>
             </div>
         `;
-        sidebar.appendChild(contenedor);
+        sidebar.appendChild(box);
     }
+
+    const nombreEl = box.querySelector("#sidebarUsuarioNombre");
+    const badgeEl = box.querySelector("#sidebarRolBadge");
+    if (nombreEl) nombreEl.textContent = usuario || "Usuario";
+    if (badgeEl) {
+        badgeEl.className = `badge ${claseBadge}`;
+        badgeEl.textContent = rol || "...";
+    }
+}
+
+function aplicarControlAccesoPagina(rol) {
+    const paginaActual = obtenerPaginaActual();
+    if (paginaActual === "login.html" || !rol) return true;
+    if (!paginaPermitidaParaRol(paginaActual, rol)) {
+        window.location.href = obtenerPaginaInicioPorRol(rol);
+        return false;
+    }
+    return true;
+}
+
+async function sincronizarSesionConBackend() {
+    if (window.location.pathname.endsWith("login.html")) return;
+    if (sessionStorage.getItem("sesionActiva") !== "true") return;
+
+    try {
+        const res = await fetch(ENDPOINTS.AUTH_ME);
+        if (!res.ok) return;
+        const data = await res.json();
+        const usuario = data.username || sessionStorage.getItem("usuario") || "admin";
+        const rol = extraerRolDesdeAuth(data);
+
+        sessionStorage.setItem("usuario", usuario);
+        if (rol) {
+            sessionStorage.setItem("rol", rol);
+        }
+
+        if (!aplicarControlAccesoPagina(rol)) return;
+        actualizarUIUsuarioYRol(usuario, rol);
+    } catch (error) {
+        console.error("No se pudo verificar el rol con /api/auth/me:", error);
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const usuario = sessionStorage.getItem("usuario") || "";
+    const rolCache = obtenerRolActual();
+
+    if (rolCache && !aplicarControlAccesoPagina(rolCache)) {
+        return;
+    }
+
+    actualizarUIUsuarioYRol(usuario, rolCache);
+    sincronizarSesionConBackend();
 
     ["mousemove", "keydown", "click", "scroll"].forEach(evento => {
         window.addEventListener(evento, reiniciarTemporizadorInactividad, { passive: true });

@@ -698,10 +698,18 @@
         if (res.ok) {
           intentosFallidos = 0;
           const data = await res.json();
+          const rol = (data.rol || (Array.isArray(data.roles) && data.roles[0]) || "ADMIN")
+            .replace(/^ROLE_/i, "")
+            .toUpperCase();
           sessionStorage.setItem("sesionActiva", "true");
           sessionStorage.setItem("usuario", data.username || usuario);
+          sessionStorage.setItem("rol", rol);
           sessionStorage.setItem("authToken", token);
-          window.location.href = "index.html";
+
+          const destino = rol === "RECEPCION"
+            ? "clientes.html"
+            : (rol === "ENTRENADOR" ? "rutinas.html" : "index.html");
+          window.location.href = destino;
           return;
         }
 

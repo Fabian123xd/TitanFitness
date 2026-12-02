@@ -215,7 +215,12 @@ async function verHistorial(id) {
     document.getElementById("historialInscripciones").innerHTML = '<div class="text-muted">Cargando inscripciones...</div>';
     document.getElementById("historialRutinas").innerHTML = '<div class="text-muted">Cargando rutinas...</div>';
     document.getElementById("linkInscribirCliente").href = `inscripciones.html?clienteId=${id}`;
-    document.getElementById("linkRutinaCliente").href = `rutinas.html?clienteId=${id}`;
+    const linkRutina = document.getElementById("linkRutinaCliente");
+    const puedeVerRutinas = obtenerRolActual() !== "RECEPCION";
+    if (linkRutina) {
+        linkRutina.href = `rutinas.html?clienteId=${id}`;
+        linkRutina.classList.toggle("d-none", !puedeVerRutinas);
+    }
 
     modal.show();
 
@@ -223,7 +228,7 @@ async function verHistorial(id) {
         const [resCliente, resInscripciones, resRutinas] = await Promise.all([
             fetch(`${API_CLIENTES}/${id}`),
             fetch(`${API_INSCRIPCIONES}/cliente/${id}`),
-            fetch(`${API_RUTINAS}/cliente/${id}`)
+            puedeVerRutinas ? fetch(`${API_RUTINAS}/cliente/${id}`) : Promise.resolve({ ok: false, status: 403 })
         ]);
 
         if (!resCliente.ok) throw new Error("No se pudo obtener el cliente");

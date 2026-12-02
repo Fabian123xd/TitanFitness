@@ -164,7 +164,7 @@ function construirDiasDesdeFormulario() {
 
 async function cargarClientes() {
     try {
-        const respuesta = await fetch(API_CLIENTES);
+        const respuesta = await fetch(`${API_RUTINAS}/clientes-disponibles`);
         if (!respuesta.ok) throw new Error("No se pudieron cargar los clientes");
 
         const clientes = await respuesta.json();
